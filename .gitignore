@@ -1,0 +1,28 @@
+# Per-user build products
+/dist/
+**/bin/
+**/obj/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.sha256
+Owner.cs
+PeerBuild.cs
+
+# Keep desktop state and local credentials out of source control
+*.bin
+*.sqlite*
+*.db
+*.log
+*.pem
+*.key
+.env*
+.codex/
+receipts-v1/
+__pycache__/
+*.pyc
+.vs/
+.vscode/
+.DS_Store
+Thumbs.db

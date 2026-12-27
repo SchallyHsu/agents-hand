@@ -1,0 +1,4 @@
+interface:
+  display_name: "Skydive"
+  short_description: "用短指令连续调用 Windows 版 Skydive，自动核对任务和结果"
+  default_prompt: "请用 $skydive 在 Windows 桌面完成这项操作，逐步核对结果。"
