@@ -15,3 +15,12 @@ if ($LASTEXITCODE) { throw 'Fake client build failed.' }
 if ($LASTEXITCODE) { throw 'Test launcher build failed.' }
 python "$tests\check_feedback.py"
 if ($LASTEXITCODE) { throw 'Offline feedback checks failed.' }
+foreach ($mode in 'codex','dual') {
+    $flags = @('/r:System.Management.dll')
+    if ($mode -eq 'dual') { $flags += '/define:WITH_ANTIGRAVITY' }
+    $program = Join-Path $out "callers-$mode.exe"
+    & $csc /target:exe @options @flags "/out:$program" "$src\Caller.cs" "$src\Native.cs" "$src\Wire.cs" "$tests\CallerTests.cs"
+    if ($LASTEXITCODE) { throw "Caller tests failed to compile ($mode)." }
+    & $program $mode
+    if ($LASTEXITCODE) { throw "Caller tests failed ($mode)." }
+}

@@ -24,7 +24,7 @@ $sd = Join-Path $skillRoot 'skills\skydive\scripts\sd.exe'
 ```
 
 - `on_demand=true` 说明当前账户的长期配置有效。`offline` 是正常的空闲状态。直接用 `step` 或 `observe`，启动器会按需连接或启动助手，并在输入框收起时唤起 Skydive。无需每次登录授权。只查询状态或回执不会启动助手。连续步骤之间不必重复执行 `status`。
-- 仅限普通权限的本机官方 Codex 桌面进程派发。不要提升终端权限。遇到锁屏、首次设置、暂停、已有草稿或权限异常时保留现场。若 `not_installed` 或 `on_demand=false`，检查安装和用户选择，未经明确授权不恢复已撤销的配置。
+- 默认构建允许本机官方 Codex 桌面版派发。双端构建另支持同一账户的已签名 Antigravity 桌面版和 agy。检查 `caller` 与 `caller_allowed`。各端共用一个助手，不要并发派发或提升终端权限。遇到锁屏、首次设置、暂停、已有草稿或权限异常时保留现场。若 `not_installed` 或 `on_demand=false`，检查安装和用户选择，未经明确授权不恢复已撤销的配置。
 - 空闲约 15 分钟后助手退出，单次进程最长运行 8 小时。用户也可以右键托盘退出或要求停止助手。用 `& $sd stop` 后检查 `status` 已离线。停止助手不取消 Skydive 已接手的操作，必要时由用户按 Skydive 的「停止」。用户要求停用时，不再自行派发。
 
 ## 逐步反馈
@@ -48,6 +48,6 @@ $sd = Join-Path $skillRoot 'skills\skydive\scripts\sd.exe'
 
 ## 撤销按需授权
 
-仅当用户明确要永久撤销时，先停止助手，确认离线。核对同目录 `SkydiveSetup.exe` 与 `setup.sha256` 的一致性，再用 `Start-Process -FilePath (Join-Path (Split-Path -Parent $sd) 'SkydiveSetup.exe') -ArgumentList 'remove' -Verb RunAs -WindowStyle Hidden -PassThru -Wait`。由用户确认 UAC。检查退出码为 0、任务 `Codex Skydive On Demand` 和受保护的两个程序均已移除。退出码 34 表示助手还在运行，32 或 33 表示文件或任务与安装版本不符。不要删除其他项目。
+仅当用户明确要永久撤销时，确认桌面任务已结束，再从安装时使用的项目目录运行 `.\Uninstall.ps1`。它会核对安装程序并请求用户确认 UAC，移除共享助手和计划任务，备份匹配的技能。告知用户这也影响共用助手的其他宿主。退出码 34 表示助手还在运行，32 或 33 表示文件或任务与安装版本不符。不要删除其他项目。
 
 本机安装程序仅适用于构建时的 Windows 账户。安装的程序位于 `%ProgramFiles%\CodexSkydive`。计划任务无触发器，只启动固定的助手。保留原始安装程序以便撤销，维护时避免原地重编译覆盖它。基于 [Wangnov/skydive-cli v0.3.1](https://github.com/Wangnov/skydive-cli/tree/v0.3.1/windows) 改造，源码和许可证位于 `scripts/src`。本地回执位于 `%LOCALAPPDATA%\CodexSkydive\receipts-v1`。Skydive 另有自己的任务历史。

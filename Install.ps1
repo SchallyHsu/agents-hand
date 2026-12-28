@@ -11,7 +11,26 @@ $target = Join-Path $skills 'skydive'
 $source = Join-Path $PSScriptRoot 'dist\skydive'
 $protected = Join-Path ([Environment]::GetFolderPath('ProgramFiles')) 'CodexSkydive'
 if (!(Test-Path -LiteralPath "$source\scripts\setup.sha256")) { throw 'Run .\Build.ps1 first.' }
-if (!$PSCmdlet.ShouldProcess($target, 'Install the Skydive skill and register its elevated on-demand helper')) { return }
+$product = (Get-Item -LiteralPath "$source\scripts\SkydiveSetup.exe").VersionInfo.ProductName
+if ($product -notin 'Codex Skydive On Demand Setup','Codex and Antigravity Skydive Setup') { throw 'Unrecognized setup build.' }
+$dual = $product -eq 'Codex and Antigravity Skydive Setup'
+$destinations = $target
+if ($dual) {
+    $agSource = Join-Path $PSScriptRoot 'dist\antigravity\skydive'
+    $agParent = Join-Path $env:USERPROFILE '.gemini\config\skills'
+    $agTarget = Join-Path $agParent 'skydive'
+    $destinations += " and $agTarget"
+    if (!(Test-Path -LiteralPath "$agSource\SKILL.md") -or
+        (Get-FileHash -LiteralPath "$source\scripts\sd.exe").Hash -ne (Get-FileHash -LiteralPath "$agSource\scripts\sd.exe").Hash -or
+        (Get-Content -LiteralPath "$source\scripts\setup.sha256" -Raw).Trim() -ne (Get-Content -LiteralPath "$agSource\scripts\agents-hand.sha256" -Raw).Trim()) {
+        throw 'Inconsistent Antigravity package. Rebuild in a fresh checkout.'
+    }
+    Write-Output 'This build also permits signed Antigravity Desktop and agy to dispatch to Skydive.'
+}
+if (!$PSCmdlet.ShouldProcess($destinations, 'Install skills and register the shared elevated on-demand helper')) { return }
+if ($dual -and (Test-Path -LiteralPath $agTarget)) {
+    throw 'Antigravity already has a skydive skill. No installations changed.'
+}
 if ((Test-Path -LiteralPath $target) -or (Test-Path -LiteralPath $protected)) {
     throw 'An existing skill or helper was found. This installer does not overwrite it.'
 }
@@ -33,3 +52,9 @@ Write-Output "If canceled, the skill files remain at $target. No automatic retry
 $p = Start-Process -FilePath $setup -WorkingDirectory "$env:WINDIR\System32" -ArgumentList 'install' -Verb RunAs -WindowStyle Hidden -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "Setup failed ($($p.ExitCode)). Keep the original setup file for diagnosis." }
 Write-Output "Installed at $target. Open a new Codex conversation to use it."
+if ($dual) {
+    New-Item -ItemType Directory -Path $agParent -Force | Out-Null
+    if (Test-Path -LiteralPath $agTarget) { throw 'Antigravity skill appeared during setup. Left it untouched.' }
+    Copy-Item -LiteralPath $agSource -Destination $agTarget -Recurse
+    Write-Output "Installed at $agTarget. Use /skydive in a new Antigravity session."
+}

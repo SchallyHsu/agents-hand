@@ -9,7 +9,11 @@ using System.Security.Cryptography;
 using System.Text;
 
 [assembly:AssemblyTitle("Skydive On Demand Setup")]
+#if WITH_ANTIGRAVITY
+[assembly:AssemblyProduct("Codex and Antigravity Skydive Setup")]
+#else
 [assembly:AssemblyProduct("Codex Skydive On Demand Setup")]
+#endif
 [assembly:DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 internal static class Setup {
     static readonly SecurityIdentifier Admins=new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null);

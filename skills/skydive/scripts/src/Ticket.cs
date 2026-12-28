@@ -15,6 +15,7 @@ internal sealed class Ticket {
     public long Before {get;set;}
     public long Row {get;set;}
     public string Submission {get;set;}
+    public string DispatchCaller {get;set;}
     internal static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"CodexSkydive","receipts-v1");
     internal static string Hash(string text) {
         using(var h=SHA256.Create()) return Convert.ToBase64String(h.ComputeHash(new UTF8Encoding(false,true).GetBytes(text)));

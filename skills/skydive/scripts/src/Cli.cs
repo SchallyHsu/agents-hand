@@ -8,7 +8,6 @@ using System.Web.Script.Serialization;
 using System.Security.Principal;
 using System.Threading;
 using System.Runtime.InteropServices;
-using System.Management;
 using System.Reflection;
 [assembly:AssemblyTitle("Codex Skydive CLI")]
 internal static class Cli {
@@ -21,23 +20,17 @@ internal static class Cli {
     static int Error(string state,string detail){
         return Print(new{state=state,id=currentId,message=detail,may_have_sent=mayHaveSent},2);
     }
-    static bool FromCodex(){
-        // Look only at this invoking process's parents. Dispatch from packaged Codex Desktop.
-        try{
-            int current=Process.GetCurrentProcess().Id;
-            for(int i=0;i<6;i++){
-                int parent;
-                using(var p=new ManagementObject("Win32_Process.Handle='"+current+"'"))
-                    parent=Convert.ToInt32(p["ParentProcessId"]);
-                if(parent<=0||parent==current)return false;
-                long a=Native.Started(current),b=Native.Started(parent);
-                if(a<=0||b<=0||a<b)return false;
-                if(String.Equals(Path.GetFileName(Wire.ImagePath(parent)),"codex.exe",StringComparison.OrdinalIgnoreCase)
-                   &&Native.IsOfficial(parent))return true;
-                current=parent;
-            }
-        }catch(Exception){}
-        return false;
+    static string verifiedCaller;
+    static string Host {
+        get { return verifiedCaller ?? (verifiedCaller=Caller.Resolve()); }
+    }
+    static bool Authorized(){
+        return Host==Caller.Codex || (Caller.AntigravityEnabled && (Host==Caller.Desktop || Host==Caller.Cli));
+    }
+    static int Denied(){
+        return Error("caller",Caller.AntigravityEnabled
+            ?"请从本机官方 Codex 或受信任的 Google Antigravity 桌面版或 agy 发起。"
+            :"此构建仅允许官方 Codex 桌面版。如需 Antigravity，请使用 -WithAntigravity 构建并安装。");
     }
     static bool SessionPresent(){
         return Process.GetProcessesByName("SkydiveSession").Any(x=>
@@ -103,10 +96,12 @@ internal static class Cli {
         if(app!=0)try{
             using(var db=new TaskStore(TaskStore.Locate(app,new StoreProbe()))){db.HighWater();store=true;}
         } catch(Exception e){note=e.Message;}
-        bool caller=FromCodex();
+        bool allowed=Authorized();
         return Print(new{state=state,on_demand=Demand.Available(),session=broker>0 || SessionPresent(),session_pid=broker,
-            app_running=app!=0,store=store,store_note=note,codex=caller,
-            ready=caller&&store&&state=="ready"});
+            app_running=app!=0,store=store,store_note=note,codex=Host==Caller.Codex,
+            antigravity_enabled=Caller.AntigravityEnabled,antigravity=(Host==Caller.Desktop||Host==Caller.Cli),
+            caller=Host,caller_allowed=allowed,
+            ready=allowed&&store&&state=="ready"});
     }
     static int Poll(TaskStore db,Ticket t,string cmd){
         var watch=Stopwatch.StartNew();
@@ -120,11 +115,11 @@ internal static class Cli {
             if(state=="done"||state=="failed"||state=="review"){
                 string title=row.title??"";
                 if(title.Length>512)title=title.Substring(0,512);
-                return Print(new{id=t.Id,state=state,task_id=row.id,request_matched=true,
+                return Print(new{id=t.Id,state=state,task_id=row.id,request_matched=true,dispatch_caller=t.DispatchCaller,
                     title=title,seconds=row.deactivated>row.activated && row.activated>0 ?
                     (double?)Math.Round(row.deactivated-row.activated,3):null},state=="done"?0:2);
             }
-            if(row!=null&&cmd=="send")return Print(new{id=t.Id,state="submitted",task_id=t.Row});
+            if(row!=null&&cmd=="send")return Print(new{id=t.Id,state="submitted",task_id=t.Row,dispatch_caller=t.DispatchCaller});
             if(watch.ElapsedMilliseconds>=deadline || (row==null && watch.ElapsedMilliseconds>12000)){
                 return Print(new{id=t.Id,state=state,task_id=t.Row,do_not_resend=true},2);
             }
@@ -143,7 +138,7 @@ internal static class Cli {
     }
     static int Send(string action,string task){
         if(!Wire.Valid(task))return Error("invalid","请给出一条无首尾空格、最多 160 个 UTF-16 单元的单行短指令。");
-        if(!FromCodex())return Error("caller","只接受本机官方 Codex 桌面进程下的任务。");
+        if(!Authorized())return Denied();
         bool unique;
         using(var gate=new Mutex(true,@"Local\"+Wire.Name+"-sending",out unique)){
             if(!unique)return Error("busy","另一项调用正在进行，未排队。");
@@ -156,6 +151,7 @@ internal static class Cli {
             if((File.GetAttributes(Ticket.Root)&FileAttributes.ReparsePoint)!=0)throw new IOException("回执目录异常。");
             using(var db=new TaskStore(TaskStore.Locate(pid,new StoreProbe()))){
                 var ticket=Ticket.Create(task,db);
+                ticket.DispatchCaller=Host;
                 ticket.Save(true);currentId=ticket.Id;
                 string answer=Call("send\n"+pid+"\n"+started+"\n"+task,delegate{
                     return Native.HasDesktop() && Native.ClientPid()==pid && Native.Started(pid)==started &&
@@ -176,7 +172,7 @@ internal static class Cli {
         if(args.Length==1){
             if(cmd=="status")return Status(Call("status"));
             if(cmd=="start"){
-                if(!FromCodex())return Error("caller","请从 Codex 桌面应用运行。");
+                if(!Authorized())return Denied();
                 string state=Call("status",null,400);
                 return Status(state=="offline"?OnDemand():state);
             }
@@ -189,7 +185,7 @@ internal static class Cli {
                 return Print(new{state=state,session_pid=broker,active_task_cancelled=false},state=="stopped"||state=="offline"?0:2);
             }
             if(cmd=="open"){
-                if(!FromCodex())return Error("caller","请从 Codex 桌面应用运行。");
+                if(!Authorized())return Denied();
                 OpenSkydive();return Status(Call("status"));
             }
         }
